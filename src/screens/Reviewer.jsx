@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LogoMark } from '../components/Icons.jsx';
-import { guardrail, reviewFields } from '../logic/engine.js';
+import { reviewFlag, reviewFields } from '../logic/engine.js';
 import { useStore } from '../state/store.jsx';
 
 const mono = { fontFamily: 'var(--font-mono)' };
@@ -22,7 +22,8 @@ function FieldCard({ f }) {
   const r = state.review[f.key] || {};
   const v = r.decision;
   const [draft, setDraft] = useState(r.text || f.text);
-  const flag = guardrail(v === 'edit' ? draft : f.text);
+  const hit = reviewFlag(f, v === 'edit' ? draft : f.text);
+  const flag = hit?.name;
   const blocked = !!flag && v !== 'reject';
 
   const decide = (decision) => {
@@ -45,7 +46,14 @@ function FieldCard({ f }) {
           {v && <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 8px', borderRadius: 6, ...BADGE[v][1] }}>{BADGE[v][0]}</span>}
         </div>
         {v === 'edit' ? (
-          <textarea aria-label={`Edit: ${f.label}`} rows={3} className="textarea" style={{ fontSize: 16 }} value={draft} onChange={(e) => saveEdit(e.target.value)} />
+          <>
+            <textarea aria-label={`Edit: ${f.label}`} rows={3} className="textarea" style={{ fontSize: 16 }} value={draft} onChange={(e) => saveEdit(e.target.value)} />
+            {f.original && f.original !== draft && (
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'var(--muted)' }}>
+                <strong style={{ color: 'var(--ink-2)' }}>Generated text:</strong> {f.original}
+              </p>
+            )}
+          </>
         ) : (
           <p style={{ margin: 0, fontSize: 16, lineHeight: 1.55 }}>{f.text}</p>
         )}
@@ -67,8 +75,12 @@ function FieldCard({ f }) {
         ))}
         {flag && (
           <span style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13, lineHeight: 1.45 }}>
-            <span style={{ ...mono, fontSize: 12, color: 'var(--accent-strong)' }}>blocker: pattern</span>
-            <span style={{ color: 'var(--ink-2)' }}>This wording implies a score or certainty. Rephrase or reject.</span>
+            <span style={{ ...mono, fontSize: 12, color: 'var(--accent-strong)' }}>blocker: {hit.kind === 'topic' ? 'topic' : 'pattern'}</span>
+            <span style={{ color: 'var(--ink-2)' }}>
+              {hit.kind === 'topic'
+                ? 'This reason talks about a different subject than the option it sits on. Rewrite it about this option or reject it.'
+                : 'This wording implies a score or certainty. Rephrase or reject.'}
+            </span>
           </span>
         )}
       </aside>
@@ -83,7 +95,7 @@ export default function Reviewer() {
   const decided = fields.filter((f) => state.review[f.key]?.decision);
   const blocked = fields.some((f) => {
     const r = state.review[f.key];
-    return r?.decision !== 'reject' && guardrail(r?.decision === 'edit' ? r.text : f.text);
+    return r?.decision !== 'reject' && reviewFlag(f, r?.decision === 'edit' ? r.text : f.text);
   });
   const ready = has && state.submitted && decided.length === fields.length && !blocked;
   const label = state.name ? `${state.name} · ${state.studentId}` : state.studentId;
@@ -163,7 +175,7 @@ export default function Reviewer() {
                     {decided.length} of {fields.length} fields reviewed
                   </strong>
                   <span style={{ fontSize: 13, color: 'var(--subtle)' }}>
-                    {blocked ? 'A guardrail is flagging a field. Edit or reject it before marking it reviewed.' : 'Students already see this list. Edits replace the text they see.'}
+                    {blocked ? 'A guardrail is flagging a field. Edit or reject it before marking it reviewed.' : 'Students already see this list. Edited reasons appear to them as a reviewer note, next to their own words.'}
                   </span>
                 </div>
                 {state.released ? (

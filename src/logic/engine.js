@@ -82,10 +82,13 @@ export function buildItem(state, id, slot) {
     slot,
     reasons,
     fitText: override(state, `${id}.fit`, fitText),
+    fitOriginal: fitText,
     fitEdited: state.review[`${id}.fit`]?.decision === 'edit',
     headsUp: override(state, `${id}.headsUp`, headsUp),
+    headsUpOriginal: headsUp,
     findOut: major.findOut,
     tryReason: tryReason && override(state, `${id}.try`, tryReason),
+    tryOriginal: tryReason,
   };
 }
 
@@ -285,6 +288,31 @@ export function guardrail(text) {
   return GUARDRAILS.find((g) => g.re.test(text || ''))?.name || null;
 }
 
+/**
+ * Does a reason stay on its own option's subject? Wording guardrails can't catch a sentence that
+ * is phrased fine but written about a different major (e.g. a biology reason saved on Graphic Design).
+ * Flags text that mentions another area and nothing about this one. Returns a short reason or null.
+ */
+export function topicCheck(text, majorId) {
+  const major = majorById[majorId];
+  if (!major || !text) return null;
+  const own = [...(AREA_KEYWORDS[major.area] || []), ...major.keywords, major.name.toLowerCase()];
+  if (matches(text, own)) return null;
+  const other = AREAS.find((a) => a.id !== major.area && matches(text, AREA_KEYWORDS[a.id] || []));
+  return other ? `about ${areaName(other.id)}, not ${major.name}` : null;
+}
+
+/** Every blocker for one review field: wording guardrails on all fields, topic check on reasons. */
+export function reviewFlag(field, text) {
+  const wording = guardrail(text);
+  if (wording) return { kind: 'wording', name: wording };
+  if (field.key.endsWith('.fit') || field.key.endsWith('.try')) {
+    const topic = topicCheck(text, field.key.split('.')[0]);
+    if (topic) return { kind: 'topic', name: `off-topic, ${topic}` };
+  }
+  return null;
+}
+
 /** Draft fields a reviewer must clear before the shortlist is released. */
 export function reviewFields(state) {
   const items = computeShortlist(state);
@@ -298,6 +326,7 @@ export function reviewFields(state) {
         key: `${it.id}.try`,
         label: `${n} · Worth a try reason`,
         text: it.tryReason,
+        original: it.tryOriginal,
         sources: [answerSrc(it.major.area), b ? { id: 'selector: adjacency rule', text: `Untried area adjacent to liked ${areaName(b.to)}` } : { id: 'selector: untried slot', text: 'No bridge found; untried area' }],
       });
     } else {
@@ -306,6 +335,7 @@ export function reviewFields(state) {
         key: `${it.id}.fit`,
         label: `${n} · why it may fit`,
         text: it.fitText,
+        original: it.fitOriginal,
         sources: [answerSrc(it.major.area), ...(quoteSrc ? [{ id: 'intake.free_text', text: `“${quoteSrc}”` }] : [])],
       });
     }
@@ -313,6 +343,7 @@ export function reviewFields(state) {
       key: `${it.id}.headsUp`,
       label: `${n} · why it may not`,
       text: it.headsUp,
+      original: it.headsUpOriginal,
       sources: [{ id: `kb:major/${it.id} [v]`, text: 'Typical core requirements' }, ...it.major.needs.map(answerSrc)],
     });
   });

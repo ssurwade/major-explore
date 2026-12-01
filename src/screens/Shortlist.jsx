@@ -68,16 +68,17 @@ function OptionCard({ item, n }) {
       <h2 style={h2}>{item.major.name}</h2>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--accent-strong)' }}>Because you said…</span>
-        {item.fitEdited ? (
-          <p className="quote">{item.fitText}</p>
-        ) : (
-          item.reasons.map((r) => (
-            <p key={r} className="quote">
-              “{r}”
-            </p>
-          ))
-        )}
+        {item.reasons.map((r) => (
+          <p key={r} className="quote">
+            “{r}”
+          </p>
+        ))}
       </div>
+      {item.fitEdited && (
+        <p className="body" style={{ margin: 0 }}>
+          <strong>Reviewer note:</strong> {item.fitText}
+        </p>
+      )}
       <p className="body">
         <strong style={{ color: 'var(--try)' }}>Heads-up:</strong> {item.headsUp}
       </p>
